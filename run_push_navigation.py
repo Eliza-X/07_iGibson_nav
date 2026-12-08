@@ -41,9 +41,13 @@ def main():
     parser.add_argument('--plan-only', action='store_true')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--playback-speed', type=float, default=.5)
+    parser.add_argument('--record-video', action='store_true', help='Save an offscreen MP4 for each trial')
+    parser.add_argument('--video-speed', type=float, default=3., help='Encoded playback speed (default: 3x)')
     args = parser.parse_args()
     if args.repeats < 1 or not math.isfinite(args.playback_speed) or args.playback_speed <= 0:
         parser.error('repeats and playback speed must be positive')
+    if not math.isfinite(args.video_speed) or args.video_speed <= 0:
+        parser.error('video speed must be positive and finite')
     c = load_config(args.config)
     layout = check_layout(c)
     if args.plan_only:
@@ -56,7 +60,8 @@ def main():
     results = []
     for i in range(args.repeats):
         result = run_probe(c, 'headless' if args.headless else 'gui_interactive', output/f'trial_{i+1:02d}',
-                           playback_speed=args.playback_speed, navigation=True)
+                           playback_speed=args.playback_speed, navigation=True,
+                           record_video=args.record_video, video_speed=args.video_speed)
         results.append(result)
         (output/'summary.json').write_text(json.dumps(results, indent=2), encoding='utf-8')
         print(json.dumps(result, indent=2))

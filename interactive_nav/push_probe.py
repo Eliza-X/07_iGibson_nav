@@ -115,7 +115,7 @@ def box_urdf(c):
     </link></robot>'''
 
 
-def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
+def run_probe(c, mode, output, playback_speed=0.5, navigation=False, record_video=False, video_speed=3.):
     import pybullet as p
     from igibson.envs.igibson_env import iGibsonEnv
     from igibson.objects.articulated_object import ArticulatedObject
@@ -126,6 +126,7 @@ def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
     # Own the display so native viewer camera updates cannot override our view.
     env = iGibsonEnv(config_file=native, mode='headless', action_timestep=c['dt'], automatic_reset=False)
     view = None
+    video = None
     try:
         env.reset()
         robot = env.robots[0]
@@ -188,6 +189,9 @@ def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
                 view.camera = np.array([0., -6., 8.])
             view.show(task, observe())
             view.wait()
+        if record_video:
+            from .push_video import PushVideo
+            video = PushVideo(env, output/'navigation.mp4', c['dt'], video_speed)
         with (output/'episode.jsonl').open('w', encoding='utf-8') as log:
             while task.state not in ('FAILED', 'SUCCESS'):
                 if view:
@@ -208,6 +212,8 @@ def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
                     entry.update(interaction_state=task.push.state if task.push else None,
                                  path_available=task.path_available, replans=task.replans, tracking=task.tracking)
                 log.write(json.dumps(entry)+'\n')
+                if video:
+                    video.capture(task)
                 if view:
                     view.show(task, observe())
                     if task.state not in ('FAILED', 'SUCCESS'):
@@ -216,6 +222,9 @@ def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
                           displacement=task.progress, final_observation=observe())
             if navigation:
                 result.update(task.diagnostics())
+            if video:
+                result['video'] = dict(file='navigation.mp4', speed=video_speed,
+                                       fps=video.fps, frames=video.frames)
             log.write(json.dumps(dict(type='summary', **result))+'\n')
         (output/'result.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
         if view and not view.closed:
@@ -225,6 +234,8 @@ def run_probe(c, mode, output, playback_speed=0.5, navigation=False):
             view.wait(final=True)
         return result
     finally:
+        if video:
+            video.close()
         if view:
             view.close()
         env.close()
